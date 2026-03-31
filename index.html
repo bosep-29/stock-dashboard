@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Stock Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            display: flex;
+            font-family: Arial;
+        }
+        #sidebar {
+            width: 200px;
+            padding: 10px;
+            border-right: 1px solid gray;
+        }
+        #chart-container {
+            flex: 1;
+            padding: 20px;
+        }
+        button {
+            display: block;
+            margin: 10px 0;
+            padding: 8px;
+            width: 100%;
+            cursor: pointer;
+        }
+        #summary {
+            margin: 20px 0;
+            padding: 10px;
+            border: 1px solid #ccc;
+            background-color: #f9f9f9;
+        }
+        input {
+            display: block;
+            margin: 5px 0;
+            padding: 5px;
+            width: 90%;
+        }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <h3>Companies</h3>
+    <div id="company-list"></div>
+</div>
+
+<div id="chart-container">
+
+    <!-- ✅ Compare Section -->
+    <div>
+        <h3>Compare Stocks</h3>
+        <input id="stock1" placeholder="Stock 1 (infy)">
+        <input id="stock2" placeholder="Stock 2 (tcs)">
+        <button onclick="compareStocks()">Compare</button>
+    </div>
+
+    <!-- ✅ Summary -->
+    <div id="summary">
+        <h3>Select a company</h3>
+    </div>
+
+    <!-- ✅ Chart -->
+    <canvas id="chart"></canvas>
+
+</div>
+
+<script>
+const API_URL = "http://127.0.0.1:8000";
+
+let chart;
+
+// -------------------------------
+// ✅ Load Companies
+// -------------------------------
+async function loadCompanies() {
+    const res = await fetch(`${API_URL}/companies`);
+    const companies = await res.json();
+
+    const container = document.getElementById("company-list");
+
+    companies.forEach(symbol => {
+        const btn = document.createElement("button");
+        btn.innerText = symbol;
+
+        btn.onclick = () => {
+            loadChart(symbol.toLowerCase());
+            loadSummary(symbol.toLowerCase());
+        };
+
+        container.appendChild(btn);
+    });
+}
+
+// -------------------------------
+// ✅ Load Chart
+// -------------------------------
+async function loadChart(symbol) {
+    const res = await fetch(`${API_URL}/data/${symbol}`);
+    const data = await res.json();
+
+    const labels = data.map(item => item.Date);
+    const prices = data.map(item => item.Close);
+    const ma7 = data.map(item => item.MA7);
+
+    if (chart) chart.destroy();
+
+    const ctx = document.getElementById("chart").getContext("2d");
+
+    chart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: symbol.toUpperCase() + " Price",
+                    data: prices,
+                    borderWidth: 2
+                },
+                {
+                    label: "MA7 (Moving Avg)",
+                    data: ma7,
+                    borderWidth: 2
+                }
+            ]
+        }
+    });
+}
+
+// -------------------------------
+// ✅ Load Summary
+// -------------------------------
+async function loadSummary(symbol) {
+    const res = await fetch(`${API_URL}/summary/${symbol}`);
+    const data = await res.json();
+
+    const summaryDiv = document.getElementById("summary");
+
+    summaryDiv.innerHTML = `
+        <h3>${symbol.toUpperCase()} Summary</h3>
+        <p><b>52 Week High:</b> ${data["52_week_high"].toFixed(2)}</p>
+        <p><b>52 Week Low:</b> ${data["52_week_low"].toFixed(2)}</p>
+        <p><b>Average Close:</b> ${data["average_close"].toFixed(2)}</p>
+    `;
+}
+
+// -------------------------------
+// ⭐ Compare Stocks
+// -------------------------------
+async function compareStocks() {
+    const s1 = document.getElementById("stock1").value.toLowerCase();
+    const s2 = document.getElementById("stock2").value.toLowerCase();
+
+    if (!s1 || !s2) {
+        alert("Enter both stock symbols");
+        return;
+    }
+
+    const res = await fetch(`${API_URL}/compare?symbol1=${s1}&symbol2=${s2}`);
+    const data = await res.json();
+
+    const labels = Array.from(
+        { length: data[s1.toUpperCase()].length },
+        (_, i) => i + 1
+    );
+
+    if (chart) chart.destroy();
+
+    const ctx = document.getElementById("chart").getContext("2d");
+
+    chart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: s1.toUpperCase(),
+                    data: data[s1.toUpperCase()],
+                    borderWidth: 2
+                },
+                {
+                    label: s2.toUpperCase(),
+                    data: data[s2.toUpperCase()],
+                    borderWidth: 2
+                }
+            ]
+        }
+    });
+}
+
+// -------------------------------
+// ✅ Init
+// -------------------------------
+loadCompanies();
+
+</script>
+
+</body>
+</html>
